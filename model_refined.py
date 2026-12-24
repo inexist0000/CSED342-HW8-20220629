@@ -76,6 +76,7 @@ class MLP(nn.Module):
 class Block(nn.Module):
     def __init__(self, config):
         super().__init__()
+        self.pre_norm = config.pre_norm
         self.ln_1 = nn.LayerNorm(config.n_embd, eps=1e-5)
         self.attn = CausalSelfAttention(config)
         self.ln_2 = nn.LayerNorm(config.n_embd, eps=1e-5)
@@ -83,6 +84,9 @@ class Block(nn.Module):
 
     def forward(self, x):
         """Transformer block."""
+        if self.pre_norm:
+            x = x + self.attn(self.ln_1(x))
+            return x + self.mlp(self.ln_2(x))
         x = self.ln_1(x + self.attn(x))
         return self.ln_2(x + self.mlp(x))
 
@@ -95,6 +99,7 @@ class GPT(nn.Module):
         self.wpe = nn.Embedding(config.block_size, config.n_embd)
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd) if config.pre_norm else nn.Identity()
         # Unembedding: map each embedding to scores for the vocabulary.
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         self.apply(self._init_weights)
@@ -121,7 +126,7 @@ class GPT(nn.Module):
         x = self.drop(token_embeddings + position_embeddings)
         for block in self.blocks:
             x = block(x)
-        return self.lm_head(x)
+        return self.lm_head(self.ln_f(x))
 
     def num_parameters(self):
         return sum(parameter.numel() for parameter in self.parameters())

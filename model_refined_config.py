@@ -1,6 +1,7 @@
 # Problem 3 (OPTIONAL): edit or extend this configuration.
 # Keep block_size=128, vocab_size=512 and at most 5M parameters.
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 
 @dataclass
 class GPTConfig:
@@ -10,3 +11,16 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
+    # The trainer saves this string in the checkpoint. "post" is also the
+    # original, unlabelled model from the learning-rate-only experiment.
+    variant: str = field(default_factory=lambda: os.getenv("HW8_VARIANT", "post"))
+
+    def __post_init__(self):
+        if self.variant not in ("post", "pre"):
+            raise ValueError(f"Unknown HW8_VARIANT: {self.variant}")
+        if self.n_embd % self.n_head:
+            raise ValueError("n_embd must be divisible by n_head")
+
+    @property
+    def pre_norm(self):
+        return self.variant != "post"
