@@ -37,12 +37,26 @@ class CausalSelfAttention(nn.Module):
         self.c_proj = nn.Linear(config.n_embd, config.n_embd)
         self.attn_dropout = nn.Dropout(config.dropout)
         self.resid_dropout = nn.Dropout(config.dropout)
+        rotations = None
+        if config.rotary:
+            # RoPE (Su et al.). One unit complex number per position and pair.
+            freq = 10000.0 ** (-torch.arange(0, self.head_dim, 2).float() / self.head_dim)
+            phase = torch.outer(torch.arange(config.block_size).float(), freq)
+            rotations = torch.polar(torch.ones_like(phase), phase)
+        self.register_buffer("rotations", rotations, persistent=False)
         self.register_buffer(
             "causal_mask",
             torch.tril(torch.ones(config.block_size, config.block_size, dtype=torch.bool))
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+
+    def rotate(self, x):
+        # Pair adjacent coordinates. The dot product now depends on the
+        # difference of the two positions through their relative rotation.
+        pairs = torch.view_as_complex(x.unflatten(-1, (-1, 2)))
+        rotated = pairs * self.rotations[:x.size(-2)]
+        return torch.view_as_real(rotated).flatten(-2)
 
     def forward(self, x):
         """Masked multi-head attention."""
@@ -51,6 +65,8 @@ class CausalSelfAttention(nn.Module):
         # Each of q, k, v has shape (B, number of heads, T, head size).
         q, k, v = [a.reshape(batch_size, length, self.n_head, self.head_dim)
                    .transpose(1, 2) for a in (q, k, v)]
+        if self.rotations is not None:
+            q, k = self.rotate(q), self.rotate(k)
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
@@ -96,7 +112,7 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.wpe = None if config.rotary else nn.Embedding(config.block_size, config.n_embd)
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         self.ln_f = nn.LayerNorm(config.n_embd) if config.pre_norm else nn.Identity()
@@ -120,10 +136,10 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
-        token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        x = self.drop(token_embeddings + position_embeddings)
+        x = self.wte(idx)
+        if self.wpe is not None:
+            x = x + self.wpe(torch.arange(idx.shape[1], device=idx.device))
+        x = self.drop(x)
         for block in self.blocks:
             x = block(x)
         return self.lm_head(self.ln_f(x))

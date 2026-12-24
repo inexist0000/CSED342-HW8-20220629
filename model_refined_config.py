@@ -16,11 +16,17 @@ class GPTConfig:
     variant: str = field(default_factory=lambda: os.getenv("HW8_VARIANT", "post"))
 
     def __post_init__(self):
-        if self.variant not in ("post", "pre"):
+        if self.variant not in ("post", "pre", "rope"):
             raise ValueError(f"Unknown HW8_VARIANT: {self.variant}")
         if self.n_embd % self.n_head:
             raise ValueError("n_embd must be divisible by n_head")
+        if self.rotary and (self.n_embd // self.n_head) % 2:
+            raise ValueError("Rotary attention needs even head dimensions")
 
     @property
     def pre_norm(self):
         return self.variant != "post"
+
+    @property
+    def rotary(self):
+        return self.variant == "rope"
