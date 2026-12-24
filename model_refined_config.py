@@ -16,7 +16,7 @@ class GPTConfig:
     variant: str = field(default_factory=lambda: os.getenv("HW8_VARIANT", "post"))
 
     def __post_init__(self):
-        if self.variant not in ("post", "pre", "rope"):
+        if self.variant not in ("post", "pre", "rope", "swiglu"):
             raise ValueError(f"Unknown HW8_VARIANT: {self.variant}")
         if self.n_embd % self.n_head:
             raise ValueError("n_embd must be divisible by n_head")
@@ -29,4 +29,8 @@ class GPTConfig:
 
     @property
     def rotary(self):
-        return self.variant == "rope"
+        return self.variant in ("rope", "swiglu")
+
+    @property
+    def gated(self):
+        return self.variant == "swiglu"

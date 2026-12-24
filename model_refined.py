@@ -80,13 +80,23 @@ class CausalSelfAttention(nn.Module):
 class MLP(nn.Module):
     def __init__(self, config):
         super().__init__()
-        self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd)
-        self.gelu = nn.GELU(approximate="tanh")
-        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)
+        self.gated = config.gated
+        # SwiGLU has three matrices instead of two. Round 8d/3 up to a
+        # multiple of 16 to keep the total parameter budget close to GELU.
+        d = config.n_embd
+        hidden = 16 * math.ceil(8 * d / (3 * 16)) if self.gated else 4 * d
+        self.c_fc = nn.Linear(d, 2 * hidden if self.gated else hidden)
+        self.c_proj = nn.Linear(hidden, d)
         self.dropout = nn.Dropout(config.dropout)
 
     def forward(self, x):
-        return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
+        h = self.c_fc(x)
+        if self.gated:
+            gate, value = h.chunk(2, dim=-1)
+            h = F.silu(gate) * value
+        else:
+            h = F.gelu(h, approximate="tanh")
+        return self.dropout(self.c_proj(h))
 
 
 class Block(nn.Module):
