@@ -11,9 +11,9 @@ class GPTConfig:
     n_head: int = 8
     n_embd: int = 256
     dropout: float = 0.1
-    # The trainer saves this string in the checkpoint. "post" is also the
-    # original, unlabelled model from the learning-rate-only experiment.
-    variant: str = field(default_factory=lambda: os.getenv("HW8_VARIANT", "post"))
+    # New runs default to the selected architecture. Each saved checkpoint
+    # supplies its own variant when the evaluator reconstructs the model.
+    variant: str = field(default_factory=lambda: os.getenv("HW8_VARIANT", "swiglu"))
 
     def __post_init__(self):
         if self.variant not in ("post", "pre", "rope", "swiglu"):
