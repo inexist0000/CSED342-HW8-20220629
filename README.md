@@ -12,15 +12,15 @@ Implement a small GPT language model based on a decoder-only Transformer. Proble
 
 ## Results
 
-Complete this table after training the baseline model (Problem 2). Include the same table in your report.
+The baseline ran for 5,000 steps on an RTX 4060 using Python 3.12.14 and PyTorch 2.6.0+cu118. All eight public tests passed. The lowest validation loss occurred at step 5,000. The following scores come from reloading that checkpoint.
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1587 | 8.0291 | 4,902,400 |
 
-**Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
+**[Final report PDF](report/final_report.pdf)**
 
-**Best checkpoint:** [best.pt](runs/baseline/best.pt)
+**Checkpoints** · [Problem 2 baseline](runs/baseline/best.pt) · [Problem 3 selection](runs/refinement/best.pt)
 
 ### PPL (Perplexity)
 
@@ -101,32 +101,41 @@ For Problem 2, edit only the TODO regions in `model.py`. For Problem 3, use `mod
 python -m unittest discover -s tests -v
 ```
 
-Tests may fail before all the related TODOs are implemented. Commit your implementation as you work.
+The tests cover the five model components, batch alignment, model size, and tokenizer round-trip.
 
 ## 3. Train, evaluate, and generate (Problem 2 Part B)
 
 ```bash
-python train.py --out runs/baseline --device auto
-python evaluate.py --checkpoint runs/baseline/best.pt --split val
-python evaluate.py --checkpoint runs/baseline/best.pt --split test
-python sample.py --checkpoint runs/baseline/best.pt --prompt "Once upon a time"
+python train.py --out runs/reproduce_baseline --device cuda:0
+python evaluate.py --checkpoint runs/baseline/best.pt --split val --device cuda:0
+python evaluate.py --checkpoint runs/baseline/best.pt --split test --device cuda:0
+python sample.py --checkpoint runs/baseline/best.pt --prompt "Once upon a time" --device cuda:0
 ```
 
 `--device auto` selects an available CUDA, or CPU device. Use `--device cuda:0` for a specific GPU. Default training uses batch size 16, 5,000 steps, and the provided model and training settings.
 
-Training saves `best.pt`, `last.pt`, and `summary.json` in the output directory. The best checkpoint is selected using the validation loss. Evaluation saves `val_metrics.json` or `test_metrics.json` next to the checkpoint. The sample command prints generated text. Record your full-run results in the table above and include a generated example and a short discussion in your report. Use the provided settings for Problem 2. A separate experiment log is not required.
+The original training command used `--out runs/baseline`. The trainer requires an empty directory, so the command above sends a fresh run to `runs/reproduce_baseline`. The evaluation and sampling commands use the submitted weights. Substitute the new run directory to evaluate the reproduction. The report includes the full 128-token continuation generated with the default seed 2026, temperature 0.8 and top-k 40.
 
 ## 4. Further improvements (Problem 3 — optional, up to 20 points)
 
-Explore ways to improve model performance. You may try different model architectures or training methods, including ideas from the lecture (e.g., activation functions, positional encoding, attention heads, learning rate, or dropout). You may focus on one idea or try several; there is no required method or minimum number of experiments. Problems 1 and 2 alone are worth 100 points.
+All variants use the same 6 blocks, 8 heads, width 256, dropout 0.1, BPE-512 tokenizer, context 128, data splits and seed 2026. I measured validation PPL every 100 updates and selected the lowest value over all checkpoints. The evaluation batch size stays at 16.
 
-For Problem 3, use `model_refined.py` to implement your improved model and `model_refined_config.py` to change model settings. You may reuse, modify, or replace your implementations from `model.py` and add new functions or classes. Use `GPTConfig` from `model_refined_config.py`. For training changes, use a custom training configuration (`--config`) or command-line arguments such as `--lr`.
+### Reproduce the experiments
 
-Keep your completed Problem 2 implementation in `model.py` unchanged so that you can compare it with your improved model.
+Run this PowerShell block at the repository root with the Python environment active. Each output directory must be empty or new. To reproduce one row, run just that row's command and its variant setting. For Bash, prefix the training command with `HW8_VARIANT=rope` or the appropriate variant. The saved model configuration identifies the architecture for evaluation.
 
-```bash
-python train.py --module model_refined --out runs/refinement --device auto
-python evaluate.py --module model_refined --checkpoint runs/refinement/best.pt --split val
+```powershell
+$env:HW8_VARIANT = "post"
+python train.py --module model_refined --config configs/refined.json --out runs/p3_lr --device cuda:0
+$env:HW8_VARIANT = "pre"
+python train.py --module model_refined --config configs/refined.json --out runs/p3_pre --device cuda:0
+$env:HW8_VARIANT = "rope"
+python train.py --module model_refined --config configs/refined.json --out runs/p3_rope --device cuda:0
+python train.py --module model_refined --config configs/refined_b32.json --out runs/p3_rope32 --device cuda:0
+$env:HW8_VARIANT = "swiglu"
+python train.py --module model_refined --config configs/refined.json --out runs/p3_swiglu --device cuda:0
+python train.py --module model_refined --config configs/refined_b32.json --out runs/p3_swiglu32 --device cuda:0
+Remove-Item Env:HW8_VARIANT
 ```
 
 Keep the optional model within 5M parameters and use the same dataset and evaluation procedure, including the fixed BPE tokenizer with vocabulary size 512 and context length 128. If you attempt Problem 3, briefly explain each method you tried, why you chose it, and what the results show. Compare measured validation PPL and parameter counts with the baseline model (Problem 2), and cite any resources used. Optional results do not replace the required result table.
