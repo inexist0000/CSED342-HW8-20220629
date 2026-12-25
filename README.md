@@ -132,10 +132,6 @@ All variants use the same 6 blocks, 8 heads, width 256, dropout 0.1, BPE-512 tok
 
 All six experiments used a peak learning rate of 0.001 and ran for 5,000 steps. The test split was evaluated only for the required baseline and the selected refinement. Dashes mark unevaluated models. Run 6 reached its lowest validation loss at step 4,900, then finished at 4.6896 PPL. The submitted [refinement checkpoint](runs/refinement/best.pt) is from step 4,900.
 
-![Validation curves for the matched training runs and the larger batches](report/validation.png)
-
-[Validation PPL every 100 steps, including step zero](report/validation.csv)
-
 ### What changed
 
 1. **Learning rate and normalization.** The baseline was still improving at the end of training. Increasing the peak rate alone led to a spike to 4,200.95 PPL at step 400. Moving LayerNorm before each sublayer and adding a final LayerNorm kept the residual path direct. With the same higher rate, PPL was 21.31 at step 400 and 5.6231 at step 5,000. See [Xiong et al.](https://arxiv.org/abs/2002.04745).
